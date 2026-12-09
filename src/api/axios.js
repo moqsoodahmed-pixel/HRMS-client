@@ -6,7 +6,15 @@ import axios from 'axios';
  */
 function resolveApiBaseUrl(raw) {
   const val = (raw || '').trim().replace(/\/+$/, '');
-  if (!val) return '/api';
+  if (!val) {
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (import.meta.env.PROD && !isLocalHost) {
+      return 'https://hrms-backend-production-3147.up.railway.app/api';
+    }
+    return '/api';
+  }
   if (val.startsWith('/')) return val;
   const withScheme = /^https?:\/\//i.test(val) ? val : `https://${val}`;
   try {
