@@ -25,9 +25,8 @@ import react from '@vitejs/plugin-react';
 // override it if the mount path ever needs to change without touching
 // this file. Local dev (`vite` / `npm run dev`) is untouched — it keeps
 // serving from '/' so http://localhost:5173 still works normally.
-export default defineConfig(({ command }) => {
-  const defaultBase = command === 'build' ? '/hrms/' : '/';
-  const basePath = process.env.VITE_BASE_PATH || defaultBase;
+export default defineConfig(() => {
+  const basePath = process.env.VITE_BASE_PATH || '/';
 
   return {
     plugins: [react()],

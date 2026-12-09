@@ -4,7 +4,7 @@ import { brandingAPI } from '../api/axios';
 
 const BrandingContext = createContext(null);
 
-const DEFAULT_FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='16' font-family='sans-serif' font-weight='bold' fill='white'%3EHR%3C/text%3E%3C/svg%3E";
+const DEFAULT_FAVICON = `${import.meta.env.BASE_URL}dutylaunch-logo-transparent.webp`;
 
 const DEFAULT_BRANDING = {
   companyName: 'DutyLaunch HRMS',
