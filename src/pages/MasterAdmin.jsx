@@ -90,6 +90,8 @@ export default function MasterAdmin() {
   const [whiteLabelPriceDraft, setWhiteLabelPriceDraft] = useState(1499);
   const [newOffer, setNewOffer] = useState({ code: '', title: '', discountType: 'PERCENTAGE', discountValue: 20, validUntil: '' });
   const [billingModal, setBillingModal] = useState(null);
+  const [customizeModal, setCustomizeModal] = useState(null);
+  const [customizeTab, setCustomizeTab] = useState('profile');
 
   useEffect(() => {
     const d = pricingRes?.data?.data;
@@ -204,6 +206,16 @@ export default function MasterAdmin() {
       invalidate();
     },
     onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const customizeOrgMutation = useMutation({
+    mutationFn: ({ id, payload }) => masterAdminAPI.updateOrganization(id, payload),
+    onSuccess: () => {
+      toast.success('Organization customization saved');
+      setCustomizeModal(null);
+      invalidate();
+    },
+    onError: (err) => toast.error(errorMessage(err)),
   });
 
   const updateFlagsMutation = useMutation({
@@ -455,6 +467,65 @@ export default function MasterAdmin() {
                             onClick={() => { setLogOrgFilter(org._id); setTab('logs'); }}
                           >
                             <ScrollText className="h-3.5 w-3.5" /> Logs
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary px-2 py-1 text-xs"
+                            onClick={() => {
+                              setCustomizeTab('profile');
+                              setCustomizeModal({
+                                _id: org._id,
+                                companyName: org.companyName || '',
+                                website: org.website || '',
+                                hrEmail: org.hrEmail || '',
+                                contactPhone: org.contactPhone || '',
+                                address: org.address || '',
+                                country: org.country || 'India',
+                                timezone: org.timezone || 'Asia/Kolkata',
+                                currency: { code: org.currency?.code || 'INR', symbol: org.currency?.symbol || 'Rs.' },
+                                taxDetails: {
+                                  gstin: org.taxDetails?.gstin || '',
+                                  pan: org.taxDetails?.pan || '',
+                                  tan: org.taxDetails?.tan || '',
+                                },
+                                workingDays: org.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+                                workingHours: {
+                                  start: org.workingHours?.start || '09:30',
+                                  end: org.workingHours?.end || '18:30',
+                                  breakDurationMinutes: org.workingHours?.breakDurationMinutes ?? 60,
+                                },
+                                plan: org.plan || 'ENTERPRISE',
+                                subscriptionStatus: org.subscriptionStatus || 'ACTIVE',
+                                featureFlags: { ...(org.featureFlags || {}) },
+                                branding: {
+                                  ...(org.branding || {}),
+                                  companyName: org.branding?.companyName || org.companyName || '',
+                                  portalTitle: org.branding?.portalTitle || `${org.companyName || 'HRMS'} — HRMS`,
+                                  primaryColor: org.branding?.primaryColor || org.brandColor || '#4f46e5',
+                                  secondaryColor: org.branding?.secondaryColor || '#0f172a',
+                                  accentColor: org.branding?.accentColor || '#06b6d4',
+                                  fontFamily: org.branding?.fontFamily || 'Inter',
+                                  themeMode: org.branding?.themeMode || 'light',
+                                  headerTagline: org.branding?.headerTagline || '',
+                                  footerText: org.branding?.footerText || '',
+                                  emailSignature: org.branding?.emailSignature || '',
+                                  dashboardWelcomeBanner: {
+                                    enabled: org.branding?.dashboardWelcomeBanner?.enabled !== false,
+                                    title: org.branding?.dashboardWelcomeBanner?.title || '',
+                                    subtitle: org.branding?.dashboardWelcomeBanner?.subtitle || '',
+                                  },
+                                  emailTemplates: {
+                                    ...(org.branding?.emailTemplates || {}),
+                                    greetingPrefix: org.branding?.emailTemplates?.greetingPrefix || 'Dear',
+                                    footerNote: org.branding?.emailTemplates?.footerNote || '',
+                                  },
+                                },
+                                rolePermissions: JSON.parse(JSON.stringify(org.rolePermissions || {})),
+                                activeRole: 'HR_ADMIN',
+                              });
+                            }}
+                          >
+                            <Wrench className="h-3.5 w-3.5" /> Customize
                           </button>
                           <button
                             type="button"
@@ -740,14 +811,14 @@ export default function MasterAdmin() {
             <FormField label="Organization ID (optional)">
               <input className="input uppercase" value={newOrg.organizationId} onChange={(e) => setNewOrg({ ...newOrg, organizationId: e.target.value })} placeholder="ORG-ACME" />
             </FormField>
-            <FormField label="HR Contact Email">
-              <input className="input" type="email" value={newOrg.hrEmail} onChange={(e) => setNewOrg({ ...newOrg, hrEmail: e.target.value })} placeholder="hr@acme.com" />
+            <FormField label="HR Contact Email (optional)">
+              <input className="input" type="email" value={newOrg.hrEmail} onChange={(e) => setNewOrg({ ...newOrg, hrEmail: e.target.value })} placeholder="hr@acme.com (optional)" />
             </FormField>
             <FormField label="Brand Primary Color">
               <input className="h-10 w-full cursor-pointer rounded-lg border border-gray-300 p-1" type="color" value={newOrg.brandColor} onChange={(e) => setNewOrg({ ...newOrg, brandColor: e.target.value })} />
             </FormField>
-            <FormField label="Admin First Name" required>
-              <input className="input" required value={newOrg.adminFirstName} onChange={(e) => setNewOrg({ ...newOrg, adminFirstName: e.target.value })} placeholder="Priya" />
+            <FormField label="Admin First Name (optional)">
+              <input className="input" value={newOrg.adminFirstName} onChange={(e) => setNewOrg({ ...newOrg, adminFirstName: e.target.value })} placeholder="Priya (optional)" />
             </FormField>
             <FormField label="Admin Last Name">
               <input className="input" value={newOrg.adminLastName} onChange={(e) => setNewOrg({ ...newOrg, adminLastName: e.target.value })} placeholder="Nair" />
@@ -1184,6 +1255,267 @@ export default function MasterAdmin() {
               <button type="button" className="btn-secondary" onClick={() => setBillingModal(null)}>Cancel</button>
               <button type="submit" className="btn-primary" disabled={applyOrgPricingMutation.isPending}>
                 Save Organization Billing
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Full Organization Customization Modal (every section customizable by Master Admin) */}
+      <Modal open={Boolean(customizeModal)} onClose={() => setCustomizeModal(null)} title={`Customize Organization — ${customizeModal?.companyName || ''}`} size="lg">
+        {customizeModal && (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { _id, activeRole, ...rest } = customizeModal;
+              customizeOrgMutation.mutate({
+                id: _id,
+                payload: {
+                  ...rest,
+                  brandColor: rest.branding?.primaryColor || '#4f46e5',
+                },
+              });
+            }}
+          >
+            <div className="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2">
+              {[
+                ['profile', 'Profile & Tax'],
+                ['schedule', 'Schedule'],
+                ['branding', 'Branding & Email'],
+                ['modules', 'Modules & Plan'],
+                ['roles', 'Role Permissions'],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCustomizeTab(id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    customizeTab === id ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {customizeTab === 'profile' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label="Company Name" required>
+                  <input className="input" required value={customizeModal.companyName} onChange={(e) => setCustomizeModal({ ...customizeModal, companyName: e.target.value })} />
+                </FormField>
+                <FormField label="HR Contact Email (optional)">
+                  <input className="input" type="email" value={customizeModal.hrEmail} onChange={(e) => setCustomizeModal({ ...customizeModal, hrEmail: e.target.value })} />
+                </FormField>
+                <FormField label="Website">
+                  <input className="input" value={customizeModal.website} onChange={(e) => setCustomizeModal({ ...customizeModal, website: e.target.value })} placeholder="https://company.com" />
+                </FormField>
+                <FormField label="Contact Phone">
+                  <input className="input" value={customizeModal.contactPhone} onChange={(e) => setCustomizeModal({ ...customizeModal, contactPhone: e.target.value })} />
+                </FormField>
+                <FormField label="Country">
+                  <input className="input" value={customizeModal.country} onChange={(e) => setCustomizeModal({ ...customizeModal, country: e.target.value })} />
+                </FormField>
+                <FormField label="Timezone">
+                  <input className="input" value={customizeModal.timezone} onChange={(e) => setCustomizeModal({ ...customizeModal, timezone: e.target.value })} />
+                </FormField>
+                <FormField label="Currency Code">
+                  <input className="input" value={customizeModal.currency.code} onChange={(e) => setCustomizeModal({ ...customizeModal, currency: { ...customizeModal.currency, code: e.target.value } })} />
+                </FormField>
+                <FormField label="Currency Symbol">
+                  <input className="input" value={customizeModal.currency.symbol} onChange={(e) => setCustomizeModal({ ...customizeModal, currency: { ...customizeModal.currency, symbol: e.target.value } })} />
+                </FormField>
+                <div className="sm:col-span-2">
+                  <FormField label="Address">
+                    <input className="input" value={customizeModal.address} onChange={(e) => setCustomizeModal({ ...customizeModal, address: e.target.value })} />
+                  </FormField>
+                </div>
+                <FormField label="GSTIN">
+                  <input className="input" value={customizeModal.taxDetails.gstin} onChange={(e) => setCustomizeModal({ ...customizeModal, taxDetails: { ...customizeModal.taxDetails, gstin: e.target.value } })} />
+                </FormField>
+                <FormField label="PAN / TAN">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="input" placeholder="PAN" value={customizeModal.taxDetails.pan} onChange={(e) => setCustomizeModal({ ...customizeModal, taxDetails: { ...customizeModal.taxDetails, pan: e.target.value } })} />
+                    <input className="input" placeholder="TAN" value={customizeModal.taxDetails.tan} onChange={(e) => setCustomizeModal({ ...customizeModal, taxDetails: { ...customizeModal.taxDetails, tan: e.target.value } })} />
+                  </div>
+                </FormField>
+              </div>
+            )}
+
+            {customizeTab === 'schedule' && (
+              <div className="space-y-3">
+                <FormField label="Working Days">
+                  <div className="flex flex-wrap gap-2">
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                      const active = (customizeModal.workingDays || []).includes(day);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => setCustomizeModal({
+                            ...customizeModal,
+                            workingDays: active
+                              ? customizeModal.workingDays.filter((d) => d !== day)
+                              : [...(customizeModal.workingDays || []), day],
+                          })}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                            active ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-600'
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormField>
+                <div className="grid grid-cols-3 gap-3">
+                  <FormField label="Work Start">
+                    <input className="input" type="time" value={customizeModal.workingHours.start} onChange={(e) => setCustomizeModal({ ...customizeModal, workingHours: { ...customizeModal.workingHours, start: e.target.value } })} />
+                  </FormField>
+                  <FormField label="Work End">
+                    <input className="input" type="time" value={customizeModal.workingHours.end} onChange={(e) => setCustomizeModal({ ...customizeModal, workingHours: { ...customizeModal.workingHours, end: e.target.value } })} />
+                  </FormField>
+                  <FormField label="Break (minutes)">
+                    <input className="input" type="number" min={0} max={240} value={customizeModal.workingHours.breakDurationMinutes} onChange={(e) => setCustomizeModal({ ...customizeModal, workingHours: { ...customizeModal.workingHours, breakDurationMinutes: Number(e.target.value) || 0 } })} />
+                  </FormField>
+                </div>
+              </div>
+            )}
+
+            {customizeTab === 'branding' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label="Portal Title">
+                  <input className="input" value={customizeModal.branding.portalTitle} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, portalTitle: e.target.value } })} />
+                </FormField>
+                <FormField label="Header Tagline">
+                  <input className="input" value={customizeModal.branding.headerTagline} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, headerTagline: e.target.value } })} />
+                </FormField>
+                <FormField label="Footer Text">
+                  <input className="input" value={customizeModal.branding.footerText} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, footerText: e.target.value } })} />
+                </FormField>
+                <FormField label="Theme Mode">
+                  <select className="input" value={customizeModal.branding.themeMode} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, themeMode: e.target.value } })}>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                    <option value="auto">Auto</option>
+                  </select>
+                </FormField>
+                <FormField label="Primary / Secondary / Accent Colors">
+                  <div className="flex items-center gap-2">
+                    <input className="h-9 w-14 cursor-pointer rounded border p-0.5" type="color" value={customizeModal.branding.primaryColor} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, primaryColor: e.target.value } })} />
+                    <input className="h-9 w-14 cursor-pointer rounded border p-0.5" type="color" value={customizeModal.branding.secondaryColor} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, secondaryColor: e.target.value } })} />
+                    <input className="h-9 w-14 cursor-pointer rounded border p-0.5" type="color" value={customizeModal.branding.accentColor} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, accentColor: e.target.value } })} />
+                  </div>
+                </FormField>
+                <FormField label="Font Family">
+                  <select className="input" value={customizeModal.branding.fontFamily} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, fontFamily: e.target.value } })}>
+                    <option value="Inter">Inter</option>
+                    <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                    <option value="Roboto">Roboto</option>
+                    <option value="Poppins">Poppins</option>
+                  </select>
+                </FormField>
+                <FormField label="Welcome Banner Title">
+                  <input className="input" value={customizeModal.branding.dashboardWelcomeBanner.title} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, dashboardWelcomeBanner: { ...customizeModal.branding.dashboardWelcomeBanner, title: e.target.value } } })} />
+                </FormField>
+                <FormField label="Welcome Banner Subtitle">
+                  <input className="input" value={customizeModal.branding.dashboardWelcomeBanner.subtitle} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, dashboardWelcomeBanner: { ...customizeModal.branding.dashboardWelcomeBanner, subtitle: e.target.value } } })} />
+                </FormField>
+                <div className="sm:col-span-2">
+                  <FormField label="Email Signature">
+                    <textarea className="input" rows={2} value={customizeModal.branding.emailSignature} onChange={(e) => setCustomizeModal({ ...customizeModal, branding: { ...customizeModal.branding, emailSignature: e.target.value } })} />
+                  </FormField>
+                </div>
+              </div>
+            )}
+
+            {customizeTab === 'modules' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField label="Plan">
+                    <select className="input" value={customizeModal.plan} onChange={(e) => setCustomizeModal({ ...customizeModal, plan: e.target.value })}>
+                      <option value="STARTER">Starter</option>
+                      <option value="PRO">Growth / Pro</option>
+                      <option value="ENTERPRISE">Enterprise</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Subscription Status">
+                    <select className="input" value={customizeModal.subscriptionStatus} onChange={(e) => setCustomizeModal({ ...customizeModal, subscriptionStatus: e.target.value })}>
+                      <option value="ACTIVE">Active</option>
+                      <option value="TRIAL">Trial</option>
+                      <option value="PAST_DUE">Past Due</option>
+                      <option value="CANCELLED">Cancelled</option>
+                      <option value="ENTERPRISE">Enterprise</option>
+                    </select>
+                  </FormField>
+                </div>
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-gray-200 p-3">
+                  {Object.entries(FEATURE_LABELS).map(([key, label]) => (
+                    <label key={key} className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={customizeModal.featureFlags?.[key] !== false}
+                        onChange={(e) => setCustomizeModal({
+                          ...customizeModal,
+                          featureFlags: { ...(customizeModal.featureFlags || {}), [key]: e.target.checked },
+                        })}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {customizeTab === 'roles' && (
+              <div className="space-y-3">
+                <FormField label="Role to Customize">
+                  <select className="input" value={customizeModal.activeRole} onChange={(e) => setCustomizeModal({ ...customizeModal, activeRole: e.target.value })}>
+                    {['HR_ADMIN', 'MANAGER', 'PROJECT_HEAD', 'FINANCE', 'IT_HEAD', 'EMPLOYEE'].map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-gray-200 p-3">
+                  {[
+                    ['canViewEmployees', 'View Employees'],
+                    ['canManageEmployees', 'Manage Employees'],
+                    ['canApproveLeaves', 'Approve Leaves'],
+                    ['canViewPayroll', 'View Payroll'],
+                    ['canManagePayroll', 'Manage Payroll'],
+                    ['canViewReports', 'View Reports'],
+                    ['canManageDocuments', 'Manage Documents'],
+                    ['canViewAuditLogs', 'View Audit Logs'],
+                  ].map(([permKey, permLabel]) => {
+                    const roleObj = customizeModal.rolePermissions?.[customizeModal.activeRole] || {};
+                    return (
+                      <label key={permKey} className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={roleObj[permKey] !== false}
+                          onChange={(e) => setCustomizeModal({
+                            ...customizeModal,
+                            rolePermissions: {
+                              ...(customizeModal.rolePermissions || {}),
+                              [customizeModal.activeRole]: {
+                                ...roleObj,
+                                [permKey]: e.target.checked,
+                              },
+                            },
+                          })}
+                        />
+                        {permLabel}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn-secondary" onClick={() => setCustomizeModal(null)}>Cancel</button>
+              <button type="submit" className="btn-primary" disabled={customizeOrgMutation.isPending}>
+                {customizeOrgMutation.isPending ? 'Saving...' : 'Save All Changes'}
               </button>
             </div>
           </form>
