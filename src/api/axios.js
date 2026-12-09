@@ -4,8 +4,24 @@ import axios from 'axios';
  * Shared API client. Auth is cookie based, so every request carries credentials
  * and no token juggling is needed on this side.
  */
+function resolveApiBaseUrl(raw) {
+  const val = (raw || '').trim().replace(/\/+$/, '');
+  if (!val) return '/api';
+  if (val.startsWith('/')) return val;
+  const withScheme = /^https?:\/\//i.test(val) ? val : `https://${val}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (!parsed.pathname || parsed.pathname === '/') {
+      parsed.pathname = '/api';
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return withScheme;
+  }
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_URL),
   withCredentials: true,
 });
 
