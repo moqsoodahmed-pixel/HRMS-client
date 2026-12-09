@@ -36,6 +36,10 @@ export default defineConfig(({ command }) => {
       port: 5173,
       proxy: {
         '/api': 'http://localhost:5000',
+        '/uploads': {
+          target: 'http://localhost:5000',
+          changeOrigin: true,
+        },
       },
     },
   };

@@ -15,8 +15,9 @@ import { formatCurrency, formatDate, formatNumber, humanise, monthName, exportCs
 
 const now = new Date();
 const YEARS = [now.getFullYear() + 1, now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2].map(String);
-const currentYearStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-const today = now.toISOString().slice(0, 10);
+const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const currentYearStart = localYmd(new Date(now.getFullYear(), now.getMonth(), 1));
+const today = localYmd(now);
 
 const TABS = [
   { value: 'employees', label: 'Employees' },

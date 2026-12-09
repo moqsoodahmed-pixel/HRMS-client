@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Clock, LogIn, LogOut, Users, UserCheck, UserX, CalendarOff, AlarmClock, Pencil, Plus, Download,
@@ -59,6 +59,7 @@ export default function Attendance() {
 /* ------------------------------------------------------------------ */
 
 function SelfAttendanceWidget({ title = 'Today' }) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirmingCheckOut, setConfirmingCheckOut] = useState(false);
   // Ticks every second so the live "worked so far" duration below, and the
@@ -107,7 +108,15 @@ function SelfAttendanceWidget({ title = 'Today' }) {
       setConfirmingCheckOut(false);
       refreshAll();
     },
-    onError: (err) => { toast.error(errorMessage(err)); setConfirmingCheckOut(false); },
+    onError: (err) => {
+      setConfirmingCheckOut(false);
+      if (err?.response?.data?.error?.code === 'DAILY_REPORT_REQUIRED') {
+        toast.error('Daily Report required before check-out — opening Daily Reports.');
+        navigate('/daily-reports?checkout=1');
+        return;
+      }
+      toast.error(errorMessage(err));
+    },
   });
   const undoCheckOut = useMutation({
     mutationFn: () => attendanceAPI.undoCheckOut(),

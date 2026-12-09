@@ -4,7 +4,8 @@ import { getDeviceSignal } from '../lib/geolocation';
 
 const AuthContext = createContext(null);
 
-const ELEVATED_ROLES = ['FOUNDER_CEO', 'CTO', 'SUPER_ADMIN'];
+const ELEVATED_ROLES = ['COMPANY_SUPER_ADMIN', 'FOUNDER_CEO', 'CTO', 'SUPER_ADMIN'];
+const MASTER_ADMIN_ROLE = 'MASTER_ADMIN';
 const READ_ONLY_ROLES = ['DIRECTOR'];
 const DEPARTMENT_SCOPED_ROLES = ['IT_HEAD'];
 const TEAM_SCOPED_ROLES = ['MANAGER', 'PROJECT_HEAD'];
@@ -97,8 +98,11 @@ export const ROUTE_ACCESS = {
   '/reports': ['HR_ADMIN', 'FINANCE', 'PROJECT_HEAD', 'AUDITOR', 'DIRECTOR', 'IT_HEAD'],
   '/audit': ['AUDITOR', 'DIRECTOR'],
   '/settings': [],
-  // Elevated only (FOUNDER_CEO/CTO/SUPER_ADMIN) — matches the server's
-  // authorize() on GET /diagnostics/data-health.
+  '/organization-branding': [],
+  '/payslip-builder': ['FINANCE', 'HR_ADMIN'],
+  '/document-builder': ['HR_ADMIN'],
+  '/notifications': null,
+  '/master-admin': ['MASTER_ADMIN'],
   '/diagnostics': [],
   '/onboarding/me': null,
   '/training': ['HR_ADMIN', 'FINANCE', ...TEAM_SCOPED_ROLES, 'EMPLOYEE', 'DIRECTOR', 'IT_HEAD'],
@@ -113,6 +117,7 @@ export const ROUTE_ACCESS = {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [employee, setEmployee] = useState(null);
+  const [organization, setOrganization] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -122,6 +127,7 @@ export function AuthProvider({ children }) {
         if (cancelled) return;
         setUser(r.data.data.user);
         setEmployee(r.data.data.employee);
+        setOrganization(r.data.data.organization || null);
       })
       .catch(() => { })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -139,8 +145,20 @@ export function AuthProvider({ children }) {
       { email, password, rememberMe, location: location || undefined },
       { headers: { 'X-Device-Signal': getDeviceSignal() } },
     );
+    if (r.data.data?.mustChangePassword) {
+      return r.data.data;
+    }
     setUser(r.data.data.user);
     setEmployee(r.data.data.employee);
+    setOrganization(r.data.data.organization || null);
+    return r.data.data;
+  }, []);
+
+  const completeFirstLoginPassword = useCallback(async (passwordSetupToken, newPassword) => {
+    const r = await authAPI.completeFirstLoginPassword({ passwordSetupToken, newPassword });
+    setUser(r.data.data.user);
+    setEmployee(r.data.data.employee);
+    setOrganization(r.data.data.organization || null);
     return r.data.data;
   }, []);
 
@@ -150,36 +168,68 @@ export function AuthProvider({ children }) {
     } finally {
       setUser(null);
       setEmployee(null);
+      setOrganization(null);
     }
   }, []);
 
   const value = useMemo(() => {
     const role = user?.role;
-    const isElevated = ELEVATED_ROLES.includes(role);
+    const isMasterAdmin = role === MASTER_ADMIN_ROLE;
+    const isElevated = !isMasterAdmin && ELEVATED_ROLES.includes(role);
     const needsOnboarding = role === 'EMPLOYEE' && Boolean(employee) && employee.onboardingStatus !== 'APPROVED';
     return {
       user,
       employee,
+      organization,
+      setOrganization,
       role,
+      isMasterAdmin,
       isElevated,
       needsOnboarding,
       onboardingStatus: employee?.onboardingStatus,
-      isRouteLocked: (path) => needsOnboarding && ONBOARDING_LOCKED_ROUTES.includes(path),
+      isRouteLocked: (path) => !isMasterAdmin && needsOnboarding && ONBOARDING_LOCKED_ROUTES.includes(path),
       isReadOnly: READ_ONLY_ROLES.includes(role),
       isDepartmentScoped: DEPARTMENT_SCOPED_ROLES.includes(role),
       isTeamScoped: TEAM_SCOPED_ROLES.includes(role),
       loading,
       login,
+      completeFirstLoginPassword,
       logout,
-      can: (permission) => Boolean(role) && (isElevated || Boolean(PERMISSIONS[permission]?.includes(role))),
+      can: (permission) => {
+        if (!role || isMasterAdmin) return false;
+        if (isElevated) return true;
+        const orgOverride = organization?.rolePermissions?.[role]?.[permission];
+        if (orgOverride === false) return false;
+        if (orgOverride === true) return true;
+        return Boolean(PERMISSIONS[permission]?.includes(role));
+      },
       hasRole: (...roles) => Boolean(role && roles.includes(role)),
+      hasFeature: (flagName) => {
+        if (isMasterAdmin) return true;
+        return organization?.featureFlags?.[flagName] !== false;
+      },
+      hasWhiteLabel: Boolean(organization?.whiteLabelAddon?.enabled) || organization?.featureFlags?.customBranding === true,
       canAccess: (path) => {
         if (!role) return false;
+        if (isMasterAdmin) return path === '/master-admin' || path === '/dashboard';
+        if (path === '/master-admin') return false;
+        const flags = organization?.featureFlags;
+        if (flags) {
+          if (path === '/payroll' && flags.payroll === false) return false;
+          if (path === '/payslip-builder' && flags.payslipBuilder === false) return false;
+          if (path === '/document-builder' && flags.documentBuilder === false) return false;
+          if (path === '/sales-leads' && flags.leads === false) return false;
+          if ((path === '/exit' || path === '/offboarding') && flags.exitManagement === false) return false;
+          if (path === '/performance' && flags.performance === false) return false;
+          if (path === '/training' && flags.training === false) return false;
+          if (path === '/assets' && flags.assets === false) return false;
+          if (path === '/daily-reports' && flags.dailyReports === false) return false;
+          if (path === '/audit' && flags.auditLogs === false) return false;
+        }
         if (isElevated) return true;
         const allowed = ROUTE_ACCESS[path];
         const hasAccess = allowed === null || allowed === undefined || allowed.includes(role);
         if (!hasAccess) return false;
-        // For EMPLOYEE role, Sales Leads is only accessible if they are in the Sales department
         if (path === '/sales-leads' && role === 'EMPLOYEE') {
           const dept = employee?.department?.toLowerCase() || '';
           return dept === 'sales' || dept.includes('sales') || dept.includes('business development');
@@ -187,7 +237,7 @@ export function AuthProvider({ children }) {
         return true;
       },
     };
-  }, [user, employee, loading, login, logout]);
+  }, [user, employee, organization, loading, login, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

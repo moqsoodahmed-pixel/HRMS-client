@@ -14,6 +14,7 @@ import {
   policyAPI, onboardingAPI, offboardingAPI, compensationAPI, auditAPI, performanceAPI, leadsAPI,
 } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
 import { getCurrentLocation, getDeviceSignal } from '../lib/geolocation';
 import {
   PageHeader, StatCard, StatCardSkeleton, ErrorState, EmptyState, Avatar, StatusBadge,
@@ -342,34 +343,67 @@ function ageFrom(dateValue) {
 }
 
 function WorkspaceBar({ workspace }) {
-  if (!workspace) return null;
+  const { organization } = useAuth();
+  if (!workspace && !organization) return null;
+  const code = organization?.organizationId || workspace?.tenantCode || '—';
+  const sub = organization?.subscriptionStatus || organization?.plan || workspace?.subscription?.status;
+  const created = organization?.createdDate || organization?.createdAt || workspace?.createdAt;
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-primary-100 bg-white/70 p-4 text-sm sm:grid-cols-4">
       <div>
         <p className="text-xs text-gray-400">Tenant Code</p>
-        <p className="font-semibold text-gray-800">{workspace.tenantCode || '—'}</p>
+        <p className="font-semibold text-gray-800">{code}</p>
       </div>
       <div>
         <p className="text-xs text-gray-400">Workspace Age</p>
-        <p className="font-semibold text-gray-800">{ageFrom(workspace.createdAt) || '—'}</p>
+        <p className="font-semibold text-gray-800">{ageFrom(created) || '—'}</p>
       </div>
       <div>
         <p className="text-xs text-gray-400">Subscription</p>
-        <p className="font-semibold text-gray-800">{humanise(workspace.subscription?.status)}</p>
+        <p className="font-semibold text-gray-800">{humanise(sub)}</p>
       </div>
       <div>
-        <p className="text-xs text-gray-400">Expiry Date</p>
-        <p className="font-semibold text-gray-800">{formatDate(workspace.subscription?.expiresAt)}</p>
+        <p className="text-xs text-gray-400">Plan Tier</p>
+        <p className="font-semibold text-gray-800">{organization?.plan || formatDate(workspace?.subscription?.expiresAt) || 'ENTERPRISE'}</p>
       </div>
     </div>
   );
 }
 
 function DashboardHero({ title, subtitle }) {
+  const branding = useBranding();
+  const banner = branding?.dashboardWelcomeBanner;
+  if (banner && banner.enabled === false) return null;
+  const heroTitle = banner?.title || title;
+  const heroSub = banner?.subtitle || subtitle;
+  const primary = branding.primaryColor || '#4f46e5';
+  const secondary = branding.secondaryColor || '#0f172a';
+
   return (
-    <div className="mb-6 rounded-2xl bg-gradient-to-r from-primary-700 to-primary-500 p-6 text-white shadow-sm sm:p-8">
-      <h1 className="text-xl font-bold sm:text-2xl">{title}</h1>
-      <p className="mt-1.5 max-w-2xl text-sm text-primary-50">{subtitle}</p>
+    <div
+      className="relative mb-6 overflow-hidden rounded-2xl border border-white/15 p-6 text-white shadow-md sm:p-7"
+      style={{
+        background: `linear-gradient(125deg, ${primary} 0%, ${secondary} 100%)`,
+      }}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-15"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.4) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{heroTitle}</h1>
+          {heroSub && <p className="mt-1 text-sm text-white/85">{heroSub}</p>}
+        </div>
+        <span className="inline-flex items-center gap-2 self-start rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white/95 backdrop-blur-sm">
+          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          Workspace Active
+        </span>
+      </div>
     </div>
   );
 }
@@ -1142,7 +1176,15 @@ function EmployeeDashboard() {
       setConfirmingCheckOut(false);
       refreshAttendance();
     },
-    onError: (err) => { toast.error(errorMessage(err)); setConfirmingCheckOut(false); },
+    onError: (err) => {
+      setConfirmingCheckOut(false);
+      if (err?.response?.data?.error?.code === 'DAILY_REPORT_REQUIRED') {
+        toast.error('Daily Report required before check-out — opening Daily Reports.');
+        navigate('/daily-reports?checkout=1');
+        return;
+      }
+      toast.error(errorMessage(err));
+    },
   });
   const undoCheckOut = useMutation({
     mutationFn: () => attendanceAPI.undoCheckOut(),

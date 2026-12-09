@@ -115,8 +115,11 @@ export default function Login() {
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [setupSession, setSetupSession] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
-  const { login } = useAuth();
+  const { login, completeFirstLoginPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const sceneRef = useRef(null);
@@ -219,7 +222,13 @@ export default function Login() {
       // account. Roles exempt from geo-fencing (CEO/CTO/Project Head) are
       // unaffected either way.
       const geo = await getCurrentLocation();
-      await login(email.trim(), password, remember, geo);
+      const resData = await login(email.trim(), password, remember, geo);
+      if (resData?.mustChangePassword) {
+        setSetupSession({ token: resData.passwordSetupToken, email: resData.email });
+        setPassword('');
+        toast.success('One-time password verified. Create your new password to continue.');
+        return;
+      }
       toast.success('Welcome back');
       setSuccess(true);
       navigate(location.state?.from || '/dashboard', { replace: true });
@@ -227,6 +236,31 @@ export default function Login() {
       setError(errorMessage(err, 'Sign in failed. Check your email and password.'));
       setShake(true);
       setTimeout(() => setShake(false), 420);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateOwnPassword = async (e) => {
+    e.preventDefault();
+    if (submitting || !setupSession) return;
+    setError('');
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{8,}$/.test(newPassword)) {
+      setError('Password must be 8+ characters with uppercase, lowercase, number, and special character (@$!%*?&).');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await completeFirstLoginPassword(setupSession.token, newPassword);
+      toast.success('Password created. Welcome to your workspace!');
+      setSuccess(true);
+      navigate(location.state?.from || '/dashboard', { replace: true });
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to set password.'));
     } finally {
       setSubmitting(false);
     }
@@ -417,17 +451,63 @@ export default function Login() {
         </div>
 
         <div className="auth-card rounded-2xl p-7">
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900">Sign in</h2>
-          <p className="mb-6 mt-1.5 text-sm text-gray-500">Enter your credentials to access the portal</p>
+          {setupSession ? (
+            <>
+              <h2 className="text-2xl font-bold tracking-tight text-gray-900">Create your password</h2>
+              <p className="mb-5 mt-1.5 text-sm text-gray-500">
+                Your one-time password for <strong>{setupSession.email}</strong> has been consumed. Set a personal password to unlock your account.
+              </p>
 
-          {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/90 p-3">
-              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          )}
+              {error && (
+                <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/90 p-3">
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
+                  <p className="text-sm text-red-700">{error}</p>
+                </div>
+              )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <form onSubmit={handleCreateOwnPassword} className="space-y-4">
+                <FormField label="New Password" required>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="auth-input"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="8+ chars, A-Z, a-z, 0-9, @$!%*?&"
+                    required
+                  />
+                </FormField>
+                <FormField label="Confirm Password" required>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="auth-input"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your password"
+                    required
+                  />
+                </FormField>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="auth-btn flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {submitting ? 'Saving password…' : 'Set Password & Sign in'}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <h2 className="text-2xl font-bold tracking-tight text-gray-900">Sign in</h2>
+              <p className="mb-6 mt-1.5 text-sm text-gray-500">Enter your credentials to access the portal</p>
+
+              {error && (
+                <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/90 p-3">
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
+                  <p className="text-sm text-red-700">{error}</p>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <FormField label="Email address" required>
               <div className="auth-input-wrap">
                 <input
@@ -491,6 +571,8 @@ export default function Login() {
               {success ? <><Check className="h-4 w-4" /> Signed in</> : submitting ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+            </>
+          )}
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-500/90">

@@ -1,42 +1,50 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { ShieldAlert, Compass } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { BrandingProvider } from './context/BrandingContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, staleTime: 30_000 },
+    queries: { retry: 1, staleTime: 30_000, refetchOnWindowFocus: false },
   },
 });
 import Layout from './components/Layout';
 import { Spinner, EmptyState } from './components/ui';
 
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Employees from './pages/Employees';
-import EmployeeDetail from './pages/EmployeeDetail';
-import EmployeeForm from './pages/EmployeeForm';
-import Attendance from './pages/Attendance';
-import Leave from './pages/Leave';
-import Payroll from './pages/Payroll';
-import Documents from './pages/Documents';
-import Policies from './pages/Policies';
-import Announcements from './pages/Announcements';
-import Assets from './pages/Assets';
-import Onboarding from './pages/Onboarding';
-import MyOnboarding from './pages/MyOnboarding';
-import Offboarding from './pages/Offboarding';
-import Training from './pages/Training';
-import Performance from './pages/Performance';
-import ExitProcess from './pages/ExitProcess';
-import Reports from './pages/Reports';
-import AuditLogs from './pages/AuditLogs';
-import DataHealth from './pages/DataHealth';
-import Settings from './pages/Settings';
-import SalesLeads from './pages/SalesLeads';
-import DailyReports from './pages/DailyReports';
-import AppointmentLetters from './pages/AppointmentLetters';
+// Route-level code splitting for instant initial load & zero main-thread stutter
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Employees = lazy(() => import('./pages/Employees'));
+const EmployeeDetail = lazy(() => import('./pages/EmployeeDetail'));
+const EmployeeForm = lazy(() => import('./pages/EmployeeForm'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const Leave = lazy(() => import('./pages/Leave'));
+const Payroll = lazy(() => import('./pages/Payroll'));
+const Documents = lazy(() => import('./pages/Documents'));
+const Policies = lazy(() => import('./pages/Policies'));
+const Announcements = lazy(() => import('./pages/Announcements'));
+const Assets = lazy(() => import('./pages/Assets'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
+const MyOnboarding = lazy(() => import('./pages/MyOnboarding'));
+const Offboarding = lazy(() => import('./pages/Offboarding'));
+const Training = lazy(() => import('./pages/Training'));
+const Performance = lazy(() => import('./pages/Performance'));
+const ExitProcess = lazy(() => import('./pages/ExitProcess'));
+const Reports = lazy(() => import('./pages/Reports'));
+const AuditLogs = lazy(() => import('./pages/AuditLogs'));
+const DataHealth = lazy(() => import('./pages/DataHealth'));
+const Settings = lazy(() => import('./pages/Settings'));
+const SalesLeads = lazy(() => import('./pages/SalesLeads'));
+const DailyReports = lazy(() => import('./pages/DailyReports'));
+const AppointmentLetters = lazy(() => import('./pages/AppointmentLetters'));
+const MasterAdmin = lazy(() => import('./pages/MasterAdmin'));
+const OrganizationSettings = lazy(() => import('./pages/OrganizationSettings'));
+const PayslipBuilder = lazy(() => import('./pages/PayslipBuilder'));
+const DocumentBuilder = lazy(() => import('./pages/DocumentBuilder'));
+const NotificationCenter = lazy(() => import('./pages/NotificationCenter'));
 
 function FullScreenLoader() {
   return (
@@ -83,15 +91,21 @@ function Private({ children, access }) {
 }
 
 function AppRoutes() {
-  const { user, loading } = useAuth();
+  const { user, loading, isMasterAdmin } = useAuth();
+  const homePath = isMasterAdmin ? '/master-admin' : '/dashboard';
   if (loading) return <FullScreenLoader />;
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
-      <Route path="/" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+      <Route path="/login" element={user ? <Navigate to={homePath} replace /> : <Login />} />
+      <Route path="/" element={<Navigate to={user ? homePath : '/login'} replace />} />
 
-      <Route path="/dashboard" element={<Private><Dashboard /></Private>} />
+      <Route path="/dashboard" element={isMasterAdmin ? <Navigate to="/master-admin" replace /> : <Private><Dashboard /></Private>} />
+      <Route path="/master-admin" element={<Private access="/master-admin"><MasterAdmin /></Private>} />
+      <Route path="/organization-branding" element={<Private access="/organization-branding"><OrganizationSettings /></Private>} />
+      <Route path="/payslip-builder" element={<Private access="/payslip-builder"><PayslipBuilder /></Private>} />
+      <Route path="/document-builder" element={<Private access="/document-builder"><DocumentBuilder /></Private>} />
+      <Route path="/notifications" element={<Private access="/notifications"><NotificationCenter /></Private>} />
 
       <Route path="/employees" element={<Private access="/employees"><Employees /></Private>} />
       <Route path="/employees/new" element={<Private access="/employees"><EmployeeForm /></Private>} />
@@ -138,8 +152,10 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={routerBasename}>
-        <AuthProvider>
-          <AppRoutes />
+        <AuthProvider><BrandingProvider>
+          <Suspense fallback={<FullScreenLoader />}>
+            <AppRoutes />
+          </Suspense>
           <Toaster
             position="top-right"
             toastOptions={{
@@ -148,7 +164,7 @@ export default function App() {
               success: { iconTheme: { primary: '#4f46e5', secondary: '#fff' } },
             }}
           />
-        </AuthProvider>
+        </BrandingProvider></AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

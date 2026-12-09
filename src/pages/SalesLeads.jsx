@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Phone, Mail, Building2, Upload, Search, RefreshCw, ChevronLeft, ChevronRight,
   BarChart3, Users, TrendingUp, Eye, Edit2, RotateCcw, AlertCircle, CheckCircle2,
-  Filter, X, Info, Calendar, Trash2, Archive, ArchiveRestore, Clock,
+  Filter, X, Info, Calendar, Trash2, Archive, ArchiveRestore, Clock, ShieldAlert,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { leadsAPI, employeeAPI } from '../api/axios';
 import { PageHeader, Spinner, EmptyState, LoadingBlock } from '../components/ui';
@@ -793,6 +794,64 @@ export default function SalesLeads() {
   // Clean up on unmount
   useEffect(() => () => clearReveal(), [clearReveal]);
 
+  // Anti-Screenshot / Screen-Capture & Print Privacy Shield
+  const [captureShield, setCaptureShield] = useState(false);
+  const shieldTimerRef = useRef(null);
+
+  const triggerShield = useCallback((reason) => {
+    clearReveal();
+    setCaptureShield(true);
+    if (reason) toast.error(reason, { id: 'dlp-shield' });
+    clearTimeout(shieldTimerRef.current);
+    shieldTimerRef.current = setTimeout(() => setCaptureShield(false), 2600);
+  }, [clearReveal]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const k = (e.key || '').toLowerCase();
+      const isPrintScreen = e.key === 'PrintScreen' || e.keyCode === 44;
+      const isCombo = (e.ctrlKey || e.metaKey) && (
+        k === 'p' || k === 's' || (e.shiftKey && (k === 's' || k === 'i' || k === '3' || k === '4' || k === '5'))
+      );
+      if (isPrintScreen || isCombo) {
+        e.preventDefault();
+        e.stopPropagation();
+        try { navigator.clipboard?.writeText(''); } catch (_) {}
+        triggerShield('Screenshots, printing, and saving are blocked on Sales Leads.');
+      }
+    };
+    const onBlur = () => {
+      clearReveal();
+      setCaptureShield(true);
+    };
+    const onFocus = () => {
+      clearTimeout(shieldTimerRef.current);
+      shieldTimerRef.current = setTimeout(() => setCaptureShield(false), 600);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearReveal();
+        setCaptureShield(true);
+      } else {
+        clearTimeout(shieldTimerRef.current);
+        shieldTimerRef.current = setTimeout(() => setCaptureShield(false), 600);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyDown, true);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyDown, true);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearTimeout(shieldTimerRef.current);
+    };
+  }, [clearReveal, triggerShield]);
+
   const [leads, setLeads] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -1066,7 +1125,20 @@ export default function SalesLeads() {
   };
 
   return (
-    <div>
+    <div
+      className="sales-leads-protected no-select-dlp relative"
+      onContextMenu={(e) => { e.preventDefault(); triggerShield('Right-click is disabled on Sales Leads.'); }}
+      onCopy={(e) => { e.preventDefault(); triggerShield('Copying lead contact numbers is blocked.'); }}
+    >
+      {captureShield && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 text-center text-white backdrop-blur-lg">
+          <ShieldAlert className="mb-3 h-12 w-12 text-amber-400" />
+          <h2 className="text-lg font-bold">Protected View — Capture Blocked</h2>
+          <p className="mt-1 max-w-md text-xs text-slate-300">
+            All lead phone numbers have been re-masked. Screenshots, screen capture, and copying are disabled on Sales Leads.
+          </p>
+        </div>
+      )}
       {/*
         Management (CEO/Project Head/HR/Sales Team Lead/Director) keeps the
         existing dense operational header — upload, batch, rebalance and
@@ -1333,12 +1405,20 @@ export default function SalesLeads() {
                                 </div>
                               </div>
                             ) : (
-                              <button
-                                onClick={() => handleReveal(lead._id)}
-                                className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-800 font-medium border border-primary-200 rounded px-2 py-1 hover:bg-primary-50 transition-colors"
-                              >
-                                <Eye className="h-3 w-3" /> Reveal (20s)
-                              </button>
+                              <div className="space-y-1">
+                                {lead.phone && (
+                                  <div className="flex items-center gap-1 text-xs text-gray-400 font-mono">
+                                    <Phone className="h-3 w-3" />
+                                    {`••••••${String(lead.phone).slice(-4)}`}
+                                  </div>
+                                )}
+                                <button
+                                  onClick={() => handleReveal(lead._id)}
+                                  className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-800 font-medium border border-primary-200 rounded px-2 py-1 hover:bg-primary-50 transition-colors"
+                                >
+                                  <Eye className="h-3 w-3" /> Reveal (20s)
+                                </button>
+                              </div>
                             )
                           ) : (
                             // Management: always visible

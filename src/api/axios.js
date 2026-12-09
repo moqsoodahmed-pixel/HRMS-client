@@ -69,6 +69,7 @@ export const authAPI = {
   forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
   resetPassword: (data) => api.post('/auth/reset-password', data),
   changePassword: (data) => api.post('/auth/change-password', data),
+  completeFirstLoginPassword: (data) => api.post('/auth/complete-first-login-password', data),
 };
 
 export const employeeAPI = {
@@ -381,6 +382,7 @@ export const auditAPI = {
   list: (params) => api.get('/audit', { params: clean(params) }),
   get: (id) => api.get(`/audit/${id}`),
   filters: () => api.get('/audit/filters'),
+  exportFile: (params) => api.get('/audit/export', { params: clean(params), responseType: 'blob' }),
 };
 
 // Read-only DB counts — the app-side alternative to direct MongoDB Atlas
@@ -393,6 +395,10 @@ export const notificationAPI = {
   list: (params) => api.get('/notifications', { params: clean(params) }),
   markRead: (id) => api.patch(`/notifications/${id}/read`),
   markAllRead: () => api.patch('/notifications/read-all'),
+  preferences: () => api.get('/notifications/preferences'),
+  updatePreferences: (data) => api.put('/notifications/preferences', data),
+  broadcast: (data) => api.post('/notifications/broadcast', data),
+  triggerReminders: () => api.post('/notifications/trigger-reminders'),
 };
 
 export const leadsAPI = {
@@ -447,4 +453,69 @@ export const appointmentLetterAPI = {
     a.remove();
     window.URL.revokeObjectURL(url);
   },
+};
+
+
+export const brandingAPI = {
+  getPublic: (orgId) => api.get('/branding', { params: orgId ? { orgId } : undefined }),
+};
+
+export const organizationAPI = {
+  get: () => api.get('/organization'),
+  update: (data) => api.put('/organization', data),
+  updateBranding: (data) => api.put('/organization/branding', data),
+  uploadAsset: (formData) => api.post('/organization/branding/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  getRolePermissions: () => api.get('/organization/role-permissions'),
+  updateRolePermissions: (rolePermissions) => api.put('/organization/role-permissions', { rolePermissions }),
+  getSubscription: () => api.get('/organization/subscription'),
+  updateSubscription: (data) => api.put('/organization/subscription', data),
+};
+
+export const payslipTemplateAPI = {
+  list: () => api.get('/payslip-templates'),
+  get: (id) => api.get(`/payslip-templates/${id}`),
+  create: (data) => api.post('/payslip-templates', data),
+  update: (id, data) => api.put(`/payslip-templates/${id}`, data),
+  setDefault: (id) => api.post(`/payslip-templates/${id}/set-default`),
+  restoreVersion: (id, version) => api.post(`/payslip-templates/${id}/restore-version`, { version }),
+  remove: (id) => api.delete(`/payslip-templates/${id}`),
+  previewPdf: (id, payload) => api.post(`/payslip-templates/${id || 'live'}/preview-pdf`, payload || {}, { responseType: 'blob' }),
+};
+
+export const masterAdminAPI = {
+  analytics: () => api.get('/master/analytics'),
+  listOrganizations: () => api.get('/master/organizations'),
+  createOrganization: (data) => api.post('/master/organizations', data),
+  updateOrganization: (id, data) => api.patch(`/master/organizations/${id}`, data),
+  suspendOrganization: (id, reason) => api.post(`/master/organizations/${id}/suspend`, { reason }),
+  enableOrganization: (id) => api.post(`/master/organizations/${id}/enable`),
+  resetAdminPassword: (id, data) => api.post(`/master/organizations/${id}/reset-admin-password`, data),
+  logs: (params) => api.get('/master/logs', { params: clean(params) }),
+  serverStatus: () => api.get('/master/server-status'),
+  broadcast: (data) => api.post('/master/broadcast', data),
+  backupOrganization: (id) => api.get(`/master/organizations/${id}/backup`),
+  restoreOrganization: (data) => api.post('/master/organizations/restore', data),
+  toggleMaintenance: (data) => api.post('/master/maintenance', data),
+  getPricing: () => api.get('/master/pricing'),
+  updatePricing: (data) => api.put('/master/pricing', data),
+  createOffer: (data) => api.post('/master/offers', data),
+  toggleOffer: (offerId) => api.patch(`/master/offers/${offerId}/toggle`),
+  deleteOffer: (offerId) => api.delete(`/master/offers/${offerId}`),
+  applyOrgPricing: (id, data) => api.put(`/master/organizations/${id}/pricing`, data),
+};
+
+export const documentTemplateAPI = {
+  list: (params) => api.get('/document-templates', { params: clean(params) }),
+  create: (data) => api.post('/document-templates', data),
+  update: (id, data) => api.put(`/document-templates/${id}`, data),
+  publish: (id) => api.post(`/document-templates/${id}/publish`),
+  remove: (id) => api.delete(`/document-templates/${id}`),
+  uploadFile: (formData) => api.post('/document-templates/upload-file', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  preview: (data) => api.post('/document-templates/preview', data),
+  generatePdf: (id, data) => api.post(`/document-templates/${id}/pdf`, data || {}, { responseType: 'blob' }),
+};
+
+export const learningAPI = {
+  getGuides: () => api.get('/learning/guides'),
+  updateProgress: (data) => api.post('/learning/progress', data),
 };

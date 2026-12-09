@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useLayoutEffect, useRef, Fragment } f
 import {
   Plus, RefreshCw, Eye, Download, FileText, X, User, Search,
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Save, Zap, AlertCircle, CheckCircle2,
-  Trash2, Edit2, RotateCcw, Send, XCircle, RotateCw, Mail,
+  Trash2, Edit2, RotateCcw, Send, XCircle, RotateCw, Mail, Lock, FileCode2,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import { appointmentLetterAPI, employeeAPI } from '../api/axios';
-import { PageHeader, EmptyState, LoadingBlock } from '../components/ui';
+import { appointmentLetterAPI, employeeAPI, documentTemplateAPI, organizationAPI } from '../api/axios';
+import { PageHeader, EmptyState, LoadingBlock, Modal } from '../components/ui';
 import { LETTERHEAD_HEADER, LETTERHEAD_FOOTER } from '../assets/letterheadImages';
 
 // ── Designation options + role-specific default duties ─────────────────────
@@ -37,12 +38,16 @@ function fmtDate(val) {
   if (isNaN(d)) return val;
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 }
-// Convert "15 August 2026" → yyyy-mm-dd for the date input
+// Convert "15 August 2026" or "2026-08-15" → yyyy-mm-dd in LOCAL timezone (avoids UTC -1 day shift)
 function dateToInput(str) {
   if (!str) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(str).trim())) return String(str).trim();
   const d = new Date(str);
   if (isNaN(d)) return '';
-  return d.toISOString().slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 // ── Number to words ───────────────────────────────────────────────────────────
@@ -1479,16 +1484,114 @@ function FI({ label, children, error }) {
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function AppointmentLetters() {
-  const { user, isElevated } = useAuth();
+  const { user, isElevated, organization, setOrganization } = useAuth();
   const canManage = isElevated || user?.role === 'HR_ADMIN';
+  const isDutyLaunch = organization?.organizationId === 'ORG-DUTYLAUNCH';
+  const hasCustomTemplate = isDutyLaunch || Boolean(organization?.customAppointmentTemplateConfigured);
 
   const [letters, setLetters] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState(undefined);
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const [tplBuilderOpen, setTplBuilderOpen] = useState(false);
+  const [savingTpl, setSavingTpl] = useState(false);
+  const [existingTplId, setExistingTplId] = useState(null);
+  const [tplForm, setTplForm] = useState({
+    name: `${organization?.companyName || 'Organization'} Appointment Letter`,
+    headerTitle: 'LETTER OF APPOINTMENT',
+    signerName: '',
+    signerTitle: 'Authorised Signatory',
+    letterheadHeaderUrl: '',
+    letterheadFooterUrl: '',
+    footerText: '',
+    bodyContent: `Date: {{current_date}}\n\nTo,\n{{employee_name}}\nEmployee Code: {{employee_code}}\n\nSubject: Appointment for the Position of {{designation}}\n\nDear {{employee_name}},\n\n{{company_name}} is pleased to appoint you as {{designation}} in the {{department}} department, effective {{joining_date}} at {{work_location}}.\n\n1. Compensation\nYour gross compensation shall be {{salary}}, subject to applicable statutory deductions.\n\n2. Reporting & Duties\nYou will report to {{manager_name}} and perform duties assigned to your role.\n\n3. Confidentiality & Policies\nYou agree to abide by all company policies, confidentiality obligations, and workplace standards.\n\nFor {{company_name}},`,
+  });
+  const [uploadingHeader, setUploadingHeader] = useState(false);
+  const [uploadingFooter, setUploadingFooter] = useState(false);
+
+  const handleUploadLetterhead = async (file, which) => {
+    if (!file) return;
+    if (which === 'header') setUploadingHeader(true);
+    else setUploadingFooter(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('type', 'ASSET');
+      fd.append('name', `letterhead-${which}-${file.name}`);
+      const res = await organizationAPI.uploadAsset(fd);
+      const url = res.data?.data?.asset?.url || '';
+      if (url) {
+        setTplForm((f) => ({
+          ...f,
+          ...(which === 'header' ? { letterheadHeaderUrl: url } : { letterheadFooterUrl: url }),
+        }));
+        toast.success(`Letterhead ${which} uploaded`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || `Failed to upload letterhead ${which}`);
+    } finally {
+      if (which === 'header') setUploadingHeader(false);
+      else setUploadingFooter(false);
+    }
+  };
   const LIMIT = 20;
   const totalPages = Math.ceil(total / LIMIT);
+
+  useEffect(() => {
+    if (!canManage) return;
+    documentTemplateAPI.list({ category: 'APPOINTMENT_LETTER' })
+      .then((res) => {
+        const list = res.data?.data || [];
+        if (list.length > 0) {
+          const tpl = list[0];
+          setExistingTplId(tpl._id);
+          setTplForm((prev) => ({
+            ...prev,
+            name: tpl.name || prev.name,
+            headerTitle: tpl.headerTitle || prev.headerTitle,
+            signerName: tpl.signerName || '',
+            signerTitle: tpl.signerTitle || 'Authorised Signatory',
+            letterheadHeaderUrl: tpl.letterheadHeaderUrl || '',
+            letterheadFooterUrl: tpl.letterheadFooterUrl || '',
+            footerText: tpl.footerText || '',
+            bodyContent: tpl.bodyContent || prev.bodyContent,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [canManage]);
+
+  const handleSaveOrgTemplate = async (e) => {
+    e.preventDefault();
+    if (!tplForm.bodyContent.trim()) {
+      toast.error('Please enter your appointment letter content.');
+      return;
+    }
+    setSavingTpl(true);
+    try {
+      const payload = {
+        ...tplForm,
+        category: 'APPOINTMENT_LETTER',
+        status: 'PUBLISHED',
+        isDefault: true,
+      };
+      const res = existingTplId
+        ? await documentTemplateAPI.update(existingTplId, payload)
+        : await documentTemplateAPI.create(payload);
+      if (res.data?.data?._id) setExistingTplId(res.data.data._id);
+      if (organization) {
+        setOrganization({ ...organization, customAppointmentTemplateConfigured: true });
+      }
+      toast.success('Organization appointment letter template saved. Candidate letter generation is now unlocked.');
+      setTplBuilderOpen(false);
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Failed to save template.');
+    } finally {
+      setSavingTpl(false);
+    }
+  };
 
   const fetchLetters = useCallback(async () => {
     setLoading(true);
@@ -1531,22 +1634,65 @@ export default function AppointmentLetters() {
     <div>
       <PageHeader
         title="Appointment Letters"
-        subtitle="Generate official A4 appointment letters with DutyLaunch letterhead"
+        subtitle="Build your organization template and issue official appointment letters."
         actions={canManage && (
-          <button onClick={() => setEditor(null)} className="btn-primary flex items-center gap-2">
-            <Plus className="h-4 w-4" /> New Letter
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSampleOpen(true)} className="btn-secondary flex items-center gap-2 text-xs">
+              <Eye className="h-4 w-4" /> Reference Sample
+            </button>
+            <button type="button" onClick={() => setTplBuilderOpen(true)} className="btn-secondary flex items-center gap-2 text-xs">
+              <FileCode2 className="h-4 w-4" /> {hasCustomTemplate ? 'Customize Org Template' : 'Build Org Template'}
+            </button>
+            {hasCustomTemplate && (
+              <button onClick={() => setEditor(null)} className="btn-primary flex items-center gap-2">
+                <Plus className="h-4 w-4" /> New Letter
+              </button>
+            )}
+          </div>
         )}
       />
+
+      {!hasCustomTemplate && canManage && (
+        <div className="card mb-5 border-2 border-amber-200 bg-amber-50/70 p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-amber-900">
+                <Lock className="h-5 w-5" />
+                <h2 className="text-base font-bold">Build Your Organization Appointment Letter Template First</h2>
+              </div>
+              <p className="text-sm text-amber-800">
+                Candidate letter creation is locked until your organization configures its own appointment letter template and terms.
+                You can inspect the read-only reference sample for structural guidance, then build your own template.
+              </p>
+            </div>
+            <div className="flex flex-shrink-0 flex-wrap gap-2">
+              <button type="button" onClick={() => setSampleOpen(true)} className="btn-secondary">
+                <Eye className="h-4 w-4" /> View Reference Sample
+              </button>
+              <button type="button" onClick={() => setTplBuilderOpen(true)} className="btn-primary">
+                <FileCode2 className="h-4 w-4" /> Build Template Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="card overflow-hidden">
         {loading ? <LoadingBlock /> : letters.length === 0 ? (
           <EmptyState icon={FileText} title="No appointment letters yet"
-            description="Create your first official appointment letter."
+            description={hasCustomTemplate
+              ? 'Create your first official appointment letter.'
+              : 'Build and save your organization appointment letter template to unlock letter generation.'}
             action={canManage && (
-              <button onClick={() => setEditor(null)} className="btn-primary flex items-center gap-2">
-                <Plus className="h-4 w-4" /> Create Letter
-              </button>
+              hasCustomTemplate ? (
+                <button onClick={() => setEditor(null)} className="btn-primary flex items-center gap-2">
+                  <Plus className="h-4 w-4" /> Create Letter
+                </button>
+              ) : (
+                <button onClick={() => setTplBuilderOpen(true)} className="btn-primary flex items-center gap-2">
+                  <FileCode2 className="h-4 w-4" /> Build Organization Template
+                </button>
+              )
             )}
           />
         ) : (
@@ -1622,9 +1768,125 @@ export default function AppointmentLetters() {
         )}
       </div>
 
-      {editor !== undefined && (
+      {editor !== undefined && hasCustomTemplate && (
         <LetterEditor letter={editor} onSaved={fetchLetters} onClose={() => setEditor(undefined)} />
       )}
+
+      {/* Read-Only Reference Sample Modal */}
+      <Modal open={sampleOpen} onClose={() => setSampleOpen(false)} title="Reference Sample — Appointment Letter (Read-Only)" size="lg">
+        <div className="space-y-4">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <strong>Notice:</strong> This is an illustrative reference sample only to show standard corporate structure. It is not an official original template, cannot be modified here, and cannot be issued directly. Build your own organization template with your company details.
+          </div>
+          <div className="relative select-none rounded-xl border border-gray-200 bg-white p-6 text-xs leading-relaxed text-gray-800 shadow-inner">
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-3xl font-bold uppercase tracking-widest text-gray-300/40 -rotate-12">
+              REFERENCE SAMPLE ONLY
+            </div>
+            <div className="relative space-y-3">
+              <div className="border-b border-gray-200 pb-3 text-center">
+                <p className="text-sm font-bold text-gray-900">[YOUR COMPANY NAME]</p>
+                <p className="text-[11px] text-gray-500">[Registered Office Address · Contact Email]</p>
+              </div>
+              <p className="text-center text-sm font-bold underline">LETTER OF APPOINTMENT</p>
+              <p><strong>Date:</strong> [Date of Issue]</p>
+              <p><strong>To,</strong><br />[Candidate Full Name]<br />[Employee Code]</p>
+              <p><strong>Subject:</strong> Appointment for the Position of [Designation]</p>
+              <p>Dear [Candidate Name],</p>
+              <p>Further to your acceptance of our offer, [Your Company Name] is pleased to appoint you as [Designation] in the [Department] department effective [Joining Date] at [Work Location].</p>
+              <p><strong>1. Compensation & Statutory Deductions:</strong> Your gross compensation will be [Amount] per month/annum, subject to applicable PF, PT, and Income Tax deductions.</p>
+              <p><strong>2. Probation & Notice Period:</strong> Standard probation duration, confirmation terms, and notice period obligations as per company policy.</p>
+              <p><strong>3. Confidentiality & Conduct:</strong> Protection of proprietary data, intellectual property, and workplace code of conduct.</p>
+              <p className="pt-4"><strong>For [Your Company Name]</strong><br />[Authorised Signatory Name & Designation]</p>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setSampleOpen(false)}>Close</button>
+            <button type="button" className="btn-primary" onClick={() => { setSampleOpen(false); setTplBuilderOpen(true); }}>
+              Build My Organization Template
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Organization Custom Appointment Template Builder Modal */}
+      <Modal open={tplBuilderOpen} onClose={() => setTplBuilderOpen(false)} title="Build Organization Appointment Letter Template" size="lg">
+        <form onSubmit={handleSaveOrgTemplate} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="form-label">Template Name</label>
+              <input className="input" required value={tplForm.name} onChange={(e) => setTplForm({ ...tplForm, name: e.target.value })} />
+            </div>
+            <div>
+              <label className="form-label">Document Header Title</label>
+              <input className="input" required value={tplForm.headerTitle} onChange={(e) => setTplForm({ ...tplForm, headerTitle: e.target.value })} />
+            </div>
+            <div>
+              <label className="form-label">Authorised Signatory Name</label>
+              <input className="input" value={tplForm.signerName} onChange={(e) => setTplForm({ ...tplForm, signerName: e.target.value })} placeholder="e.g., Managing Director / HR Head" />
+            </div>
+            <div>
+              <label className="form-label">Signatory Title</label>
+              <input className="input" value={tplForm.signerTitle} onChange={(e) => setTplForm({ ...tplForm, signerTitle: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 sm:grid-cols-2">
+            <div>
+              <label className="form-label">Letterhead Header Image (optional)</label>
+              <div className="flex items-center gap-2">
+                <label className="btn-secondary cursor-pointer text-xs">
+                  {uploadingHeader ? 'Uploading...' : 'Upload Header'}
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => handleUploadLetterhead(e.target.files?.[0], 'header')} />
+                </label>
+                {tplForm.letterheadHeaderUrl && (
+                  <img src={tplForm.letterheadHeaderUrl} alt="Letterhead Header" className="h-9 max-w-[140px] rounded border object-contain bg-white" />
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="form-label">Letterhead Footer Image (optional)</label>
+              <div className="flex items-center gap-2">
+                <label className="btn-secondary cursor-pointer text-xs">
+                  {uploadingFooter ? 'Uploading...' : 'Upload Footer'}
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => handleUploadLetterhead(e.target.files?.[0], 'footer')} />
+                </label>
+                {tplForm.letterheadFooterUrl && (
+                  <img src={tplForm.letterheadFooterUrl} alt="Letterhead Footer" className="h-9 max-w-[140px] rounded border object-contain bg-white" />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {['{{employee_name}}', '{{employee_code}}', '{{designation}}', '{{department}}', '{{joining_date}}', '{{salary}}', '{{work_location}}', '{{manager_name}}', '{{company_name}}', '{{current_date}}'].map((phToken) => (
+                <button
+                  key={phToken}
+                  type="button"
+                  onClick={() => setTplForm((f) => ({ ...f, bodyContent: `${f.bodyContent}${f.bodyContent.endsWith(' ') ? '' : ' '}${phToken}` }))}
+                  className="rounded border border-primary-200 bg-primary-50 px-2 py-0.5 font-mono text-[11px] text-primary-700 hover:bg-primary-100"
+                >
+                  {phToken}
+                </button>
+              ))}
+            </div>
+            <label className="form-label">Letter Body</label>
+            <textarea
+              className="input min-h-[240px] font-mono text-xs"
+              required
+              value={tplForm.bodyContent}
+              onChange={(e) => setTplForm({ ...tplForm, bodyContent: e.target.value })}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setTplBuilderOpen(false)}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={savingTpl}>
+              <Save className="h-4 w-4" /> {savingTpl ? 'Saving...' : 'Save & Unlock Letter Generation'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

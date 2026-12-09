@@ -328,7 +328,7 @@ export function StatCard({ label, value, icon: Icon, tone = 'indigo', hint, onCl
         onClick,
         'aria-label': hint ? `${label}: ${value} (${hint})` : `${label}: ${value}`,
       } : {})}
-      className={`card group p-5 text-left ${onClick ? 'cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-primary-300/70 hover:shadow-lg hover:shadow-primary-100/50 active:translate-y-0 active:scale-[0.99] active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 [&:hover]:scale-[1.02]' : ''}`}
+      className={`card tilt-card group p-5 text-left ${onClick ? 'cursor-pointer hover:border-primary-300/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

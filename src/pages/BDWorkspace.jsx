@@ -468,12 +468,20 @@ function LeadRow({ lead, serialNo, isRevealedRow, revealed, onReveal, onClearRev
                         <button onClick={onClearReveal} className="text-[11px] text-gray-400 underline hover:text-gray-600">Hide ({revealed.countdown}s)</button>
                     </div>
                 ) : (
-                    <button
-                        onClick={() => onReveal(lead._id)}
-                        className="flex items-center gap-1 rounded border border-primary-200 px-2 py-1 text-xs font-medium text-primary-600 hover:bg-primary-50"
-                    >
-                        <Eye className="h-3 w-3" /> Reveal
-                    </button>
+                    <div className="space-y-1">
+                        {lead.phone && (
+                            <div className="flex items-center gap-1 font-mono text-xs text-gray-400">
+                                <Phone className="h-3 w-3" />
+                                {`••••••${String(lead.phone).slice(-4)}`}
+                            </div>
+                        )}
+                        <button
+                            onClick={() => onReveal(lead._id)}
+                            className="flex items-center gap-1 rounded border border-primary-200 px-2 py-1 text-xs font-medium text-primary-600 hover:bg-primary-50"
+                        >
+                            <Eye className="h-3 w-3" /> Reveal
+                        </button>
+                    </div>
                 )}
             </td>
             <td className="px-4 py-3"><StatusPill status={lead.status} /></td>

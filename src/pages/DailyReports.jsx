@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Plus, RefreshCw, ChevronLeft, ChevronRight, Eye, Send, CheckCircle2,
   AlertCircle, Clock, Filter, X, FileText, Edit2,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import { dailyReportAPI } from '../api/axios';
+import { dailyReportAPI, attendanceAPI } from '../api/axios';
+import { getCurrentLocation, getDeviceSignal } from '../lib/geolocation';
+import { toDateInput } from '../lib/format';
 import { PageHeader, Spinner, EmptyState, LoadingBlock } from '../components/ui';
 
 const STATUS_COLORS = {
@@ -26,9 +30,9 @@ function StatusBadge({ status }) {
 
 // ── Report Form ───────────────────────────────────────────────────────────────
 function ReportForm({ existing, onSaved, onClose }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toDateInput(new Date());
   const [form, setForm] = useState({
-    date: existing?.date ? new Date(existing.date).toISOString().slice(0, 10) : today,
+    date: existing?.date ? toDateInput(new Date(existing.date)) : today,
     workSummary: existing?.workSummary || '',
     tasksCompleted: existing?.tasksCompleted || '',
     tasksInProgress: existing?.tasksInProgress || '',
@@ -58,7 +62,7 @@ function ReportForm({ existing, onSaved, onClose }) {
       if (andSubmit) {
         await dailyReportAPI.submit(report._id);
       }
-      onSaved();
+      onSaved(andSubmit);
       onClose();
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Failed to save report.');
@@ -242,6 +246,9 @@ function ReportDetailModal({ reportId, canReview, onClose, onUpdated }) {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function DailyReports() {
   const { user, isElevated } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const autoCheckout = new URLSearchParams(location.search).get('checkout') === '1';
   const role = user?.role;
   const isMgmt = MGMT_ROLES.includes(role) || isElevated;
   const isEmployee = role === 'EMPLOYEE';
@@ -256,6 +263,26 @@ export default function DailyReports() {
   const [showForm, setShowForm] = useState(false);
   const [editReport, setEditReport] = useState(null);
   const [detailId, setDetailId] = useState(null);
+
+  useEffect(() => {
+    if (autoCheckout && !isMgmt) {
+      setEditReport(null);
+      setShowForm(true);
+    }
+  }, [autoCheckout, isMgmt]);
+
+  const handleSavedAndMaybeCheckout = async (wasSubmitted = false) => {
+    await fetchReports();
+    if (autoCheckout && wasSubmitted) {
+      try {
+        await attendanceAPI.checkOut(await getCurrentLocation(), getDeviceSignal());
+        toast.success('Daily report submitted & checked out successfully!');
+        navigate('/attendance');
+      } catch (err) {
+        toast.error(err?.response?.data?.error?.message || 'Report submitted. Please complete check-out from Attendance.');
+      }
+    }
+  };
 
   const LIMIT = 20;
   const totalPages = Math.ceil(total / LIMIT);
@@ -433,7 +460,7 @@ export default function DailyReports() {
       {showForm && (
         <ReportForm
           existing={editReport}
-          onSaved={fetchReports}
+          onSaved={handleSavedAndMaybeCheckout}
           onClose={() => { setShowForm(false); setEditReport(null); }}
         />
       )}

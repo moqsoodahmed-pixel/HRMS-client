@@ -23,9 +23,11 @@ export const DEPARTMENTS = [
 // AuthContext's ELEVATED_ROLES) while remaining distinct, identifiable roles
 // everywhere displayed — audit logs, employee details, approvals, notifications.
 // SUPER_ADMIN is kept only for backward compatibility with pre-migration accounts.
-export const ROLES = ['FOUNDER_CEO', 'CTO', 'SUPER_ADMIN', 'DIRECTOR', 'IT_HEAD', 'PROJECT_HEAD', 'HR_ADMIN', 'FINANCE', 'MANAGER', 'EMPLOYEE', 'AUDITOR'];
+export const ROLES = ['MASTER_ADMIN', 'COMPANY_SUPER_ADMIN', 'FOUNDER_CEO', 'CTO', 'SUPER_ADMIN', 'DIRECTOR', 'IT_HEAD', 'PROJECT_HEAD', 'HR_ADMIN', 'FINANCE', 'MANAGER', 'EMPLOYEE', 'AUDITOR'];
 
 export const ROLE_LABELS = {
+  MASTER_ADMIN: 'Master Admin',
+  COMPANY_SUPER_ADMIN: 'Company Super Admin',
   FOUNDER_CEO: 'Founder & CEO',
   CTO: 'CTO',
   SUPER_ADMIN: 'Super Admin',

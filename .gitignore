@@ -19,3 +19,12 @@ __*.js
 __*.cjs
 test_*.js
 test_*.cjs
+verify_*.js
+verify_*.cjs
+
+# Local tooling, screenshots & IDE
+.superdesign/
+*.png
+*.jpg
+.vscode/
+.idea/

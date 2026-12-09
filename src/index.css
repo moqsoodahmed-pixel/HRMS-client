@@ -10,24 +10,49 @@
   }
 
   body {
-    @apply bg-gray-50 text-gray-900;
+    background-color: #f4f6fb;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.045) 0px, transparent 52%),
+      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.035) 0px, transparent 48%);
+    @apply text-slate-900;
   }
 }
 
 @layer components {
 
-  /* ── Card ───────────────────────────────────────────────────────────── */
+  /* ── Executive Card Surface ────────────────────────────────────────── */
   .card {
-    @apply rounded-xl border border-gray-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-slate-200/90 bg-white;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px -4px rgba(15, 23, 42, 0.05);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+    transform: translateZ(0);
+  }
+
+  .tilt-card:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+    border-color: rgba(148, 163, 184, 0.55);
   }
 
   /* ── Buttons ────────────────────────────────────────────────────────── */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, box-shadow 160ms ease;
+    transform: translateZ(0);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: translate3d(0, 1px, 0) scale(0.985);
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+    transform: translateZ(0);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: translate3d(0, 1px, 0) scale(0.985);
   }
 
   .btn-danger {
@@ -68,6 +93,129 @@
 
   .page-subtitle {
     @apply text-sm text-gray-500;
+  }
+
+  .page-enter {
+    animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .tilt-card, .btn-primary, .btn-secondary, .page-enter {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ── Global Executive Dark Mode (html.dark) ─────────────────────────────── */
+html.dark body {
+  background-color: #0b1120;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.14) 0px, transparent 52%),
+    radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.08) 0px, transparent 48%);
+  color: #f1f5f9;
+}
+
+html.dark .card {
+  background-color: #111827;
+  border-color: #1f2937;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 8px 20px -4px rgba(0, 0, 0, 0.28);
+}
+
+html.dark aside,
+html.dark header {
+  background-color: rgba(17, 24, 39, 0.92) !important;
+  border-color: #1f2937 !important;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-gray-50,
+html.dark .bg-slate-50 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-gray-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1f2937 !important;
+}
+
+html.dark .text-gray-900,
+html.dark .text-slate-900,
+html.dark .page-title {
+  color: #f8fafc !important;
+}
+
+html.dark .text-gray-800,
+html.dark .text-gray-700 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-gray-600,
+html.dark .text-gray-500,
+html.dark .page-subtitle {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-gray-400 {
+  color: #64748b !important;
+}
+
+html.dark .input,
+html.dark .form-input,
+html.dark select.input,
+html.dark textarea.input {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .btn-secondary {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .btn-secondary:hover {
+  background-color: #334155 !important;
+}
+
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-gray-100:hover {
+  background-color: #1e293b !important;
+}
+
+/* ── Sales Leads Anti-Capture / DLP Protection ─────────────────────────── */
+.no-select-dlp {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+@media print {
+  .sales-leads-protected {
+    display: none !important;
   }
 }
 

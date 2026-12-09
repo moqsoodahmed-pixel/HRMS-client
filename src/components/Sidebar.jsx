@@ -1,13 +1,14 @@
+import { useState, useEffect } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Clock, CalendarDays, Wallet, FileText, ShieldCheck,
   Megaphone, Package, UserPlus, UserMinus, BarChart3, ScrollText, X,
   ClipboardCheck, GraduationCap, TrendingUp, LogOut as ExitIcon, Lock,
   Building2, Settings as SettingsIcon, PhoneCall, ClipboardList, FileSignature,
-  Database,
+  Database, Palette, FileSpreadsheet, Crown, Bell, FileCode2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { COMPANY_NAME } from '../constants';
+import { useBranding } from '../context/BrandingContext';
 import { AnimatedLogo } from './ui';
 
 const NAV_ITEMS = [
@@ -18,7 +19,10 @@ const NAV_ITEMS = [
   { label: 'Attendance', to: '/attendance', icon: Clock },
   { label: 'Leave Requests', to: '/leave', icon: CalendarDays },
   { label: 'Payroll', to: '/payroll', icon: Wallet },
+  { label: 'Payslip Builder', to: '/payslip-builder', icon: FileSpreadsheet },
   { label: 'Documents', to: '/documents', icon: FileText },
+  { label: 'Document Builder', to: '/document-builder', icon: FileCode2 },
+  { label: 'Notification Center', to: '/notifications', icon: Bell },
   { label: 'Training Module', to: '/training', icon: GraduationCap },
   { label: 'My Performance', to: '/performance', icon: TrendingUp },
   { label: 'Exit Process', to: '/exit', icon: ExitIcon },
@@ -64,6 +68,9 @@ const ADMIN_NAV_GROUPS = [
     items: [
       { label: 'Leave Requests', to: '/leave', icon: CalendarDays },
       { label: 'Payroll', to: '/payroll', icon: Wallet },
+      { label: 'Payslip Builder', to: '/payslip-builder', icon: FileSpreadsheet },
+      { label: 'Document Builder', to: '/document-builder', icon: FileCode2 },
+      { label: 'Notification Center', to: '/notifications', icon: Bell },
       { label: 'Policies', to: '/policies', icon: ShieldCheck },
       { label: 'Assets', to: '/assets', icon: Package },
       { label: 'Onboarding Submissions', to: '/employees?tab=onboarding', icon: UserPlus },
@@ -75,6 +82,7 @@ const ADMIN_NAV_GROUPS = [
       { label: 'Data Health Check', to: '/diagnostics', icon: Database },
     ],
   },
+  { type: 'item', label: 'Organization & Branding', to: '/organization-branding', icon: Palette },
   { type: 'item', label: 'Settings', to: '/settings', icon: SettingsIcon },
 ];
 
@@ -101,11 +109,13 @@ function NavItemLink({ item, locked, onClose, indent }) {
 }
 
 export default function Sidebar({ mobileOpen, onClose }) {
-  const { canAccess, role, isElevated, isRouteLocked } = useAuth();
+  const { canAccess, role, isElevated, isMasterAdmin, isRouteLocked } = useAuth();
 
-  const nav = isElevated
-    ? <AdminNav onClose={onClose} />
-    : <StandardNav onClose={onClose} role={role} canAccess={canAccess} isRouteLocked={isRouteLocked} />;
+  const nav = isMasterAdmin
+    ? <MasterAdminNav onClose={onClose} />
+    : isElevated
+      ? <AdminNav onClose={onClose} />
+      : <StandardNav onClose={onClose} role={role} canAccess={canAccess} isRouteLocked={isRouteLocked} />;
 
   return (
     <>
@@ -126,14 +136,28 @@ export default function Sidebar({ mobileOpen, onClose }) {
 }
 
 function SidebarShell({ onClose, children }) {
+  const branding = useBranding();
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [branding.companyLogo]);
+
   return (
     <>
       <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-        {/* Logo now links to /dashboard — previously a plain <img> with no
-            navigation at all, so clicking it did nothing. */}
         <Link to="/dashboard" className="flex flex-col gap-1" onClick={onClose}>
-          <AnimatedLogo className="h-8" />
-          <p className="text-xs text-gray-400">HRMS Portal</p>
+          {branding.companyLogo && !logoFailed ? (
+            <img
+              src={branding.companyLogo}
+              alt={branding.companyName || 'Company Logo'}
+              className="h-8 max-w-[150px] object-contain object-left"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : (
+            <AnimatedLogo className="h-8" />
+          )}
+          <p className="text-xs text-gray-400">{branding.headerText || 'HRMS Portal'}</p>
         </Link>
         <button type="button" className="btn-ghost lg:hidden" onClick={onClose} aria-label="Close navigation">
           <X className="h-5 w-5" />
@@ -141,9 +165,21 @@ function SidebarShell({ onClose, children }) {
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">{children}</nav>
       <div className="border-t border-gray-200 px-4 py-3">
-        <p className="text-[11px] leading-relaxed text-gray-400">{COMPANY_NAME}</p>
+        <p className="text-[11px] leading-relaxed text-gray-400">{branding.footerText || branding.companyName}</p>
       </div>
     </>
+  );
+}
+
+function MasterAdminNav({ onClose }) {
+  return (
+    <SidebarShell onClose={onClose}>
+      <NavItemLink
+        item={{ label: 'Master Console', to: '/master-admin', icon: Crown }}
+        locked={false}
+        onClose={onClose}
+      />
+    </SidebarShell>
   );
 }
 
