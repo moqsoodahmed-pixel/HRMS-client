@@ -64,6 +64,7 @@ export default function MasterAdmin() {
   const [newPwd, setNewPwd] = useState('');
   const [broadcast, setBroadcast] = useState({ title: '', description: '', priority: 'HIGH' });
   const [logOrgFilter, setLogOrgFilter] = useState('');
+  const [watchOrgId, setWatchOrgId] = useState('');
 
   const { data: analyticsRes, isLoading: loadingAnalytics } = useQuery({
     queryKey: ['master-analytics'],
@@ -99,7 +100,6 @@ export default function MasterAdmin() {
   const [billingModal, setBillingModal] = useState(null);
   const [customizeModal, setCustomizeModal] = useState(null);
   const [customizeTab, setCustomizeTab] = useState('profile');
-  const [watchOrgId, setWatchOrgId] = useState('');
 
   useEffect(() => {
     const d = pricingRes?.data?.data;
