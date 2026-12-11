@@ -84,6 +84,13 @@ export default function MasterAdmin() {
     queryFn: () => masterAdminAPI.getPricing(),
     enabled: tab === 'pricing',
   });
+  const activeWatchOrgId = watchOrgId || analyticsRes?.data?.data?.organizations?.[0]?._id || '';
+  const { data: watchRes, isLoading: loadingWatch, refetch: refetchWatch } = useQuery({
+    queryKey: ['master-watch-org', activeWatchOrgId],
+    queryFn: () => masterAdminAPI.watchOrganization(activeWatchOrgId),
+    enabled: tab === 'watch' && Boolean(activeWatchOrgId),
+    refetchInterval: tab === 'watch' ? 15_000 : false,
+  });
 
   const [pricingDraft, setPricingDraft] = useState([]);
   const [gstDraft, setGstDraft] = useState(18);
@@ -92,6 +99,7 @@ export default function MasterAdmin() {
   const [billingModal, setBillingModal] = useState(null);
   const [customizeModal, setCustomizeModal] = useState(null);
   const [customizeTab, setCustomizeTab] = useState('profile');
+  const [watchOrgId, setWatchOrgId] = useState('');
 
   useEffect(() => {
     const d = pricingRes?.data?.data;
@@ -357,6 +365,7 @@ export default function MasterAdmin() {
       <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
         {[
           { id: 'orgs', label: 'Organizations', icon: Building2 },
+          { id: 'watch', label: 'Live Watch', icon: Activity },
           { id: 'pricing', label: 'Pricing & Offers', icon: Tag },
           { id: 'analytics', label: 'Analytics & Backups', icon: BarChart3 },
           { id: 'broadcast', label: 'Announcements', icon: Megaphone },
@@ -404,6 +413,7 @@ export default function MasterAdmin() {
                     <th className="px-4 py-3">Organization</th>
                     <th className="px-4 py-3">Plan & Billing</th>
                     <th className="px-4 py-3">Bought / Next Due</th>
+                    <th className="px-4 py-3">Usage & Logins</th>
                     <th className="px-4 py-3">Employees</th>
                     <th className="px-4 py-3">Storage</th>
                     <th className="px-4 py-3">Admin</th>
@@ -447,6 +457,28 @@ export default function MasterAdmin() {
                           </span>
                         )}
                       </td>
+                      <td className="px-4 py-3 text-xs">
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          org.usageSummary?.usageStatus === 'Active Today'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : org.usageSummary?.usageStatus === 'Active 7d'
+                              ? 'bg-blue-50 text-blue-700'
+                              : org.usageSummary?.usageStatus === 'Idle'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-gray-100 text-gray-600'
+                        }`}>
+                          {org.usageSummary?.usageStatus || 'Never Used'}
+                        </span>
+                        <p className="mt-1 text-gray-700">
+                          <strong>{org.usageSummary?.totalLogins || 0}</strong> logins · <strong>{org.usageSummary?.changesCount || 0}</strong> changes
+                        </p>
+                        {(org.usageSummary?.failedLogins || 0) > 0 && (
+                          <p className="text-[11px] text-red-600">{org.usageSummary.failedLogins} failed/blocked</p>
+                        )}
+                        {org.usageSummary?.lastLoginAt && (
+                          <p className="text-[11px] text-gray-400">Last: {formatDate(org.usageSummary.lastLoginAt)}</p>
+                        )}
+                      </td>
                       <td className="px-4 py-3 font-medium text-gray-900">{org.employeeCount ?? 0}</td>
                       <td className="px-4 py-3 text-gray-600">{formatBytes(org.storageUsageBytes)}</td>
                       <td className="px-4 py-3">
@@ -455,6 +487,13 @@ export default function MasterAdmin() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            className="btn-primary px-2 py-1 text-xs"
+                            onClick={() => { setWatchOrgId(org._id); setTab('watch'); }}
+                          >
+                            <Activity className="h-3.5 w-3.5" /> Watch
+                          </button>
                           <button type="button" className="btn-secondary px-2 py-1 text-xs" onClick={() => setViewOrg(org)}>
                             <Eye className="h-3.5 w-3.5" /> View
                           </button>
@@ -951,6 +990,213 @@ export default function MasterAdmin() {
           </div>
         </div>
       </Modal>
+
+      {/* Live Watch Tab — Everything visible on one screen */}
+      {tab === 'watch' && (
+        <div className="space-y-5">
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Watching Organization</p>
+                <select
+                  className="input mt-1 min-w-[260px]"
+                  value={activeWatchOrgId}
+                  onChange={(e) => setWatchOrgId(e.target.value)}
+                >
+                  {(analytics.organizations || []).map((o) => (
+                    <option key={o._id} value={o._id}>
+                      {o.companyName} ({o.organizationId}) — {o.usageSummary?.usageStatus || 'Never Used'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                Live · Auto-refresh 15s
+              </span>
+            </div>
+            <button type="button" className="btn-secondary" onClick={() => refetchWatch()}>
+              <RefreshCw className="h-4 w-4" /> Refresh Now
+            </button>
+          </div>
+
+          {loadingWatch ? (
+            <div className="flex justify-center py-12"><Spinner /></div>
+          ) : !watchRes?.data?.data ? (
+            <EmptyState icon={Activity} title="Select an organization" description="Choose an organization above to watch live logins, usage, and configuration changes." />
+          ) : (() => {
+            const w = watchRes.data.data;
+            const ws = w.summary || {};
+            const mod = w.moduleUsage || {};
+            return (
+              <div className="space-y-5">
+                {/* Watch KPI Strip */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="card p-4">
+                    <p className="text-xs text-gray-500">Software Usage</p>
+                    <p className="mt-1 text-lg font-bold text-gray-900">{ws.usageStatus}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Last active: {ws.lastActivityAt ? new Date(ws.lastActivityAt).toLocaleString() : 'Never'}
+                    </p>
+                  </div>
+                  <div className="card p-4">
+                    <p className="text-xs text-gray-500">Successful Logins</p>
+                    <p className="mt-1 text-2xl font-bold text-indigo-700">{ws.totalLogins ?? 0}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">24h: {ws.logins24h ?? 0} · 7d: {ws.logins7d ?? 0} · 30d: {ws.logins30d ?? 0}</p>
+                  </div>
+                  <div className="card p-4">
+                    <p className="text-xs text-gray-500">Failed / Blocked Logins</p>
+                    <p className={`mt-1 text-2xl font-bold ${(ws.failedLogins || 0) > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                      {ws.failedLogins ?? 0}
+                    </p>
+                    <p className="mt-0.5 text-xs text-gray-500">Wrong password or denied IP/device</p>
+                  </div>
+                  <div className="card p-4">
+                    <p className="text-xs text-gray-500">Changes Made</p>
+                    <p className="mt-1 text-2xl font-bold text-amber-700">{ws.totalChanges ?? 0}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">Settings, employees, payroll, docs</p>
+                  </div>
+                  <div className="card p-4">
+                    <p className="text-xs text-gray-500">Users & Last Login</p>
+                    <p className="mt-1 text-2xl font-bold text-emerald-700">{ws.activeUsers ?? 0} / {ws.totalUsers ?? 0}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Last: {ws.lastLoginAt ? new Date(ws.lastLoginAt).toLocaleString() : 'Never'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Module Adoption Grid */}
+                <div className="card p-4">
+                  <h3 className="text-sm font-semibold text-gray-900">Module Usage (Data Created by This Organization)</h3>
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                    {[
+                      ['Employees', mod.employees],
+                      ['Attendance', mod.attendance],
+                      ['Leaves', mod.leaves],
+                      ['Payslips', mod.payslips],
+                      ['Documents', mod.documents],
+                      ['Daily Reports', mod.dailyReports],
+                      ['Sales Leads', mod.leads],
+                      ['Assets', mod.assets],
+                    ].map(([label, val]) => (
+                      <div key={label} className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-center">
+                        <p className="text-lg font-bold text-gray-900">{val ?? 0}</p>
+                        <p className="text-[11px] text-gray-500">{label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* User Login Breakdown + Recent Changes side by side */}
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                  <div className="card overflow-hidden">
+                    <div className="border-b border-gray-200 px-4 py-3">
+                      <h3 className="text-sm font-semibold text-gray-900">User Login & Check-In History</h3>
+                      <p className="text-xs text-gray-500">How many times each user logged in, failed, or made changes.</p>
+                    </div>
+                    <div className="max-h-96 overflow-auto">
+                      <table className="min-w-full divide-y divide-gray-200 text-xs">
+                        <thead className="bg-gray-50 text-left font-semibold text-gray-500">
+                          <tr>
+                            <th className="px-3 py-2">User</th>
+                            <th className="px-3 py-2">Logins</th>
+                            <th className="px-3 py-2">Failed</th>
+                            <th className="px-3 py-2">Changes</th>
+                            <th className="px-3 py-2">Last Login / IP</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {(w.userLogins || []).map((u) => (
+                            <tr key={u._id}>
+                              <td className="px-3 py-2">
+                                <p className="font-medium text-gray-900">{u.email}</p>
+                                <p className="text-[11px] text-gray-400">{u.role} · {u.isActive ? 'Active' : 'Inactive'}</p>
+                              </td>
+                              <td className="px-3 py-2 font-semibold text-indigo-700">{u.loginCount}</td>
+                              <td className={`px-3 py-2 font-semibold ${u.failedCount > 0 ? 'text-red-600' : 'text-gray-500'}`}>{u.failedCount}</td>
+                              <td className="px-3 py-2 font-semibold text-amber-700">{u.changesCount}</td>
+                              <td className="px-3 py-2 text-gray-500">
+                                <p>{u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'Never'}</p>
+                                {u.lastLoginIp && <p className="font-mono text-[10px] text-gray-400">{u.lastLoginIp}</p>}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="card overflow-hidden">
+                    <div className="border-b border-gray-200 px-4 py-3">
+                      <h3 className="text-sm font-semibold text-gray-900">What Did They Change?</h3>
+                      <p className="text-xs text-gray-500">Settings, branding, employees, payroll, and policy updates.</p>
+                    </div>
+                    <div className="max-h-96 divide-y divide-gray-100 overflow-auto">
+                      {(w.recentChanges || []).length === 0 ? (
+                        <p className="p-6 text-center text-xs text-gray-500">No configuration or data changes recorded yet.</p>
+                      ) : (
+                        w.recentChanges.map((ch) => (
+                          <div key={ch._id} className="p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800">
+                                {ch.action}
+                              </span>
+                              <span className="text-[11px] text-gray-400">{new Date(ch.createdAt).toLocaleString()}</span>
+                            </div>
+                            <p className="mt-1 font-medium text-gray-900">
+                              {ch.userEmail || 'System'} · <span className="text-gray-500">{ch.module}</span>
+                              {ch.recordLabel ? ` · ${ch.recordLabel}` : ''}
+                            </p>
+                            {ch.newValue && (
+                              <p className="mt-1 truncate font-mono text-[11px] text-gray-500">
+                                {typeof ch.newValue === 'string' ? ch.newValue : JSON.stringify(ch.newValue)}
+                              </p>
+                            )}
+                            <p className="mt-0.5 text-[10px] text-gray-400">{ch.ipAddress || '—'} · {ch.browser || '—'}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Combined Live Activity Feed */}
+                <div className="card overflow-hidden">
+                  <div className="border-b border-gray-200 px-4 py-3">
+                    <h3 className="text-sm font-semibold text-gray-900">Live Activity Timeline (All Logins & Actions)</h3>
+                  </div>
+                  <div className="max-h-80 overflow-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-xs">
+                      <thead className="bg-gray-50 text-left font-semibold text-gray-500">
+                        <tr>
+                          <th className="px-3 py-2">Time</th>
+                          <th className="px-3 py-2">User</th>
+                          <th className="px-3 py-2">Action</th>
+                          <th className="px-3 py-2">Module / Target</th>
+                          <th className="px-3 py-2">IP / Device</th>
+                          <th className="px-3 py-2">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {(w.timeline || []).map((ev) => (
+                          <tr key={ev._id}>
+                            <td className="whitespace-nowrap px-3 py-2 text-gray-500">{new Date(ev.createdAt).toLocaleString()}</td>
+                            <td className="px-3 py-2 font-medium text-gray-900">{ev.userEmail || '—'}</td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-indigo-700">{ev.action}</td>
+                            <td className="px-3 py-2 text-gray-600">{ev.module}{ev.recordLabel ? ` · ${ev.recordLabel}` : ''}</td>
+                            <td className="px-3 py-2 text-gray-400">{ev.ipAddress || '—'} · {ev.browser || '—'}</td>
+                            <td className="px-3 py-2"><StatusBadge status={ev.status || 'SUCCESS'} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
 
       {/* Master Admin Pricing & Offers Tab */}
       {tab === 'pricing' && (

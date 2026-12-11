@@ -518,6 +518,7 @@ export const masterAdminAPI = {
   serverStatus: () => api.get('/master/server-status'),
   broadcast: (data) => api.post('/master/broadcast', data),
   backupOrganization: (id) => api.get(`/master/organizations/${id}/backup`),
+  watchOrganization: (id) => api.get(`/master/organizations/${id}/watch`),
   restoreOrganization: (data) => api.post('/master/organizations/restore', data),
   toggleMaintenance: (data) => api.post('/master/maintenance', data),
   getPricing: () => api.get('/master/pricing'),
